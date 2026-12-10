@@ -1,0 +1,3 @@
+# PayProof engineering conventions
+This repository is an independent educational project. Preserve the creation history. The user chose this scope on December 10, 2026.
+Use a single same-origin application. Keep payment comparisons deterministic, tenant-scoped and evidence-backed. Keep record approval separate from upload. Synthetic data belongs in demo_data. Store credentials, private signing keys, SQLite state and uploads outside source control. Never place them in a deployment archive. Ask before paid operations, external account access, destructive changes or publication. Update PROGRESS.md and HANDOFF.md after milestones. Run regression tests with temporary state.

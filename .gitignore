@@ -1,0 +1,10 @@
+.venv/
+.payproof/
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+local-build/
+node_modules/
+*.zip
+*.pem
