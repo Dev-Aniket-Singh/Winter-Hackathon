@@ -16,8 +16,8 @@ $env:PAYPROOF_DEMO = '1'
 
 Open http://127.0.0.1:8765. Choose Student and the Changed recipient sample. Institution admin registers a draft. Verifier approves it. Demo roles are restricted to loopback. All institution details are fictional.
 
-Run tests with `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`. Create a personal account with `.\.venv\Scripts\python.exe -m backend.manage user --username yourname --role student`.
+For tests, install the local test dependencies with `.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`, then run `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`. The optional browser smoke check uses Playwright and Chrome and runs with `python tests\browser_smoke.py` from an environment that has Playwright installed. Create a personal account with `.\.venv\Scripts\python.exe -m backend.manage user --username yourname --role student`.
 
-A matched notice describes a comparison at the time shown in the report. Confirm payment through the institution's published contact before transferring funds. The AWS package under infrastructure is an untested deployment proposal. No AWS resources were created.
+A matched notice describes a comparison at the time shown in the report. Confirm payment through the institution's published contact before transferring funds. Selectable-text PDFs are supported locally. Scanned images require an OCR provider. The tested Windows setup falls back to manual review because its PowerShell policy blocked the Windows OCR helper. The AWS package under infrastructure is an untested deployment proposal. No AWS resources were created.
 
 Read [architecture](ARCHITECTURE.md), [security](SECURITY.md), [test results](TEST_REPORT.md), [limits](HANDOFF.md) and [event rules](HACKATHON_RULES.md).

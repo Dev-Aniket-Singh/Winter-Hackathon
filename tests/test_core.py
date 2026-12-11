@@ -64,6 +64,16 @@ class CoreJourney(unittest.TestCase):
         self.assertEqual(result.json()["outcome"], "Manual verification required")
         self.assertFalse(result.json()["notice"]["signature_valid"])
 
+    def test_low_confidence_requires_review(self):
+        from backend import extraction, store, verification
+        with open("demo_data/matching-message.txt", encoding="utf-8") as source:
+            evidence = extraction.extract_text(source.read())
+        evidence["fields"]["recipient"]["confidence"] = 0.5
+        with store.database() as con:
+            result = verification.compare(con, "northbridge", evidence)
+        self.assertEqual(result["outcome"], "Manual verification required")
+        self.assertIn("Low-confidence", result["warnings"][-1])
+
 
 if __name__ == "__main__":
     unittest.main()

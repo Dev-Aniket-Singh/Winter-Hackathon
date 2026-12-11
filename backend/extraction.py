@@ -266,17 +266,33 @@ def _read_pdf(data, result, qr_only):
                     raise ValueError("Upload a PDF with one to three pages.")
                 pages = []
                 for index in range(len(doc)):
-                    with doc[index] as page:
+                    page = doc[index]
+                    try:
                         width, height = page.get_size()
                         if min(width, height) < 1 or max(width, height) > 4500:
                             raise ValueError("Unsupported PDF page dimensions.")
                         scale = min(2, 1800/max(width, height))
-                        with page.render(scale=scale) as bitmap:
-                            pages.append(bitmap.to_pil().convert("RGB"))
+                        text_page = page.get_textpage()
+                        try:
+                            embedded_text = text_page.get_text_range()[:MAX_TEXT]
+                        finally:
+                            text_page.close()
+                        bitmap = page.render(scale=scale)
+                        try:
+                            pages.append((bitmap.to_pil().convert("RGB"), embedded_text))
+                        finally:
+                            bitmap.close()
+                    finally:
+                        page.close()
         except pdfium.PdfiumError as exc:
             raise ValueError("The PDF is unreadable or password protected.") from exc
-    for index, image in enumerate(pages, start=1):
-        _read_page(image, index, result, qr_only)
+    for index, (image, embedded_text) in enumerate(pages, start=1):
+        if embedded_text.strip() and not qr_only:
+            for line in embedded_text.splitlines()[:MAX_LINES]:
+                _parse_line(result, line, index, 1.0)
+            _qr(image, result, index)
+        else:
+            _read_page(image, index, result, qr_only)
 
 
 def extract_file(data: bytes, mode: str = "document"):

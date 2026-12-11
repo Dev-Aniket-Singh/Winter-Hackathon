@@ -51,7 +51,11 @@ def compare(con, institution, extracted):
                 mismatch.append(key)
         fields.append({"key": key, "expected": expected, "observed": observed, "status": status,
                        "snippet": field.get("snippet", ""), "page": field.get("page"),
-                       "confidence": field.get("confidence", 0), "box": field.get("box")})
+                       "confidence": field.get("confidence", 0), "box": field.get("box"),
+                       "span": field.get("span")})
+    uncertain = [f["key"] for f in fields if f["observed"] and f["confidence"] < 0.8]
+    if uncertain:
+        warnings.append("Low-confidence extraction for " + ", ".join(uncertain) + ". Confirm these fields manually.")
     observed_version = data.get("version", {}).get("value")
     if observed_version and observed_version != str(chosen["version"]):
         old = next((r for r in matching if str(r["version"]) == observed_version), None)
