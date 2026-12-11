@@ -1,0 +1,6 @@
+Institution: Northbridge Institute
+Reference: WIN-26
+Fee category: Winter hostel fee
+Amount: INR 2400
+Recipient: winter@northbrldge.demo
+Due: 2026-12-31

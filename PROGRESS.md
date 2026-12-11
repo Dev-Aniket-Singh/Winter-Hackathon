@@ -1,2 +1,3 @@
 # Progress
-Phase 0 complete. Independent local development authorized. Architecture, environment, event decision and module contracts recorded. First integration target is a signed approved notice and deterministic student comparison. Cloud and public deployment require separate approval.
+
+December 11, 2026 IST. Independent local app has a signed fictional registry, role checks, text extraction, deterministic comparison, reports and community signals. Two API journey tests pass. Browser UI, image/PDF/QR, AWS adapters and infrastructure remain unverified end to end. Cloud spend remains $0. Next work is browser inspection and document tests.

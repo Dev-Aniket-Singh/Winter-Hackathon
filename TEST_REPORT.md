@@ -1,0 +1,3 @@
+# Test results
+
+December 11, 2026 IST. Native Windows Python 3.14.0, FastAPI 0.139.2 and bundled dependencies. `python -m unittest discover -s tests -v` passed 2 tests in 0.943 seconds. Verified student comparison of changed recipient, signature validity, report download, pseudonymous signal count, matching result, rejection of student revocation and admin approval, and per-user history isolation. Static Python compilation and Node syntax check of views.js passed. The user interface was not browser inspected. PDF, OCR, QR, cloud adapters and deployment have not yet passed end-to-end tests. No accuracy rate is claimed.

@@ -1,0 +1,134 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Single-host private PayProof demo with a separate encrypted database volume
+Parameters:
+  VpcId: {Type: 'AWS::EC2::VPC::Id'}
+  SubnetId: {Type: 'AWS::EC2::Subnet::Id'}
+  AvailabilityZone: {Type: 'AWS::EC2::AvailabilityZone::Name'}
+  ReleaseBucket: {Type: String, AllowedPattern: '[a-z0-9.-]+'}
+  ReleaseHash: {Type: String, AllowedPattern: '[a-f0-9]{64}'}
+  UseTextract: {Type: String, Default: 'false', AllowedValues: ['true', 'false']}
+  BedrockModel: {Type: String, Default: '', AllowedPattern: '([a-z0-9][a-z0-9:.\-]{0,120})?'}
+  UbuntuAmi:
+    Type: 'AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>'
+    Default: /aws/service/canonical/ubuntu/server/noble/stable/current/amd64/hvm/ebs-gp3/ami-id
+Conditions:
+  CloudOcr: !Equals [!Ref UseTextract, 'true']
+  CloudAI: !Not [!Equals [!Ref BedrockModel, '']]
+Resources:
+  SigningKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: PayProof institutional reference signing key
+      KeySpec: ECC_NIST_P256
+      KeyUsage: SIGN_VERIFY
+      PendingWindowInDays: 30
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: EnableIAMDelegation
+            Effect: Allow
+            Principal: {AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:root'}
+            Action: 'kms:*'
+            Resource: '*'
+  DatabaseVolume:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      AvailabilityZone: !Ref AvailabilityZone
+      Encrypted: true
+      Size: 2
+      VolumeType: gp3
+      Tags: [{Key: Name, Value: !Sub '${AWS::StackName}-data'}]
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ec2.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: PayProofRuntime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [ssm:UpdateInstanceInformation, ssmmessages:CreateControlChannel, ssmmessages:OpenControlChannel, ssmmessages:CreateDataChannel, ssmmessages:OpenDataChannel]
+                Resource: '*'
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${ReleaseBucket}/releases/${ReleaseHash}.zip'
+              - Effect: Allow
+                Action: [kms:Sign, kms:Verify]
+                Resource: !GetAtt SigningKey.Arn
+                Condition: {StringEquals: {'kms:SigningAlgorithm': ECDSA_SHA_256}}
+              - !If
+                - CloudOcr
+                - {Effect: Allow, Action: 'textract:DetectDocumentText', Resource: '*', Condition: {StringEquals: {'aws:RequestedRegion': !Ref 'AWS::Region'}}}
+                - !Ref 'AWS::NoValue'
+              - !If
+                - CloudAI
+                - {Effect: Allow, Action: 'bedrock:InvokeModel', Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${BedrockModel}'}
+                - !Ref 'AWS::NoValue'
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {Roles: [!Ref RuntimeRole]}
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: PayProof host without inbound rules
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: AWS APIs and package repositories}
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: Signed Ubuntu package indexes}
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref UbuntuAmi
+        InstanceType: t3.small
+        CreditSpecification: {CpuCredits: standard}
+        MetadataOptions: {HttpEndpoint: enabled, HttpTokens: required, HttpPutResponseHopLimit: 1}
+        IamInstanceProfile: {Arn: !GetAtt InstanceProfile.Arn}
+        NetworkInterfaces:
+          - {DeviceIndex: 0, SubnetId: !Ref SubnetId, AssociatePublicIpAddress: true, Groups: [!Ref SecurityGroup]}
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs: {VolumeSize: 16, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true}
+        UserData:
+          Fn::Base64: !Sub
+            - |
+              #!/bin/bash
+              set -euo pipefail
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get -o Acquire::Retries=3 update -q
+              apt-get -o Acquire::Retries=3 install -y python3-venv python3-boto3 unzip tesseract-ocr tesseract-ocr-eng
+              install -d -m 0755 /opt/payproof
+              cd /opt/payproof
+              /usr/bin/python3 - <<'PY'
+              import boto3, hashlib, pathlib
+              data = boto3.client("s3", region_name="${AWS::Region}").get_object(Bucket="${ReleaseBucket}", Key="releases/${ReleaseHash}.zip")["Body"].read()
+              if hashlib.sha256(data).hexdigest() != "${ReleaseHash}":
+                  raise SystemExit("Unexpected PayProof release digest")
+              pathlib.Path("/var/tmp/payproof-release.zip").write_bytes(data)
+              PY
+              unzip -oq /var/tmp/payproof-release.zip -d /opt/payproof
+              export PAYPROOF_VOLUME='${DatabaseVolume}' PAYPROOF_KMS_KEY_ID='${SigningKey.Arn}'
+              export PAYPROOF_OCR_PROVIDER='${OcrProvider}' PAYPROOF_BEDROCK_MODEL_ID='${BedrockModel}' AWS_DEFAULT_REGION='${AWS::Region}'
+              /bin/bash infrastructure/install-host.sh
+            - OcrProvider: !If [CloudOcr, textract, local]
+  Host:
+    Type: AWS::EC2::Instance
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      Volumes: [{Device: /dev/sdf, VolumeId: !Ref DatabaseVolume}]
+      Tags: [{Key: Name, Value: !Ref 'AWS::StackName'}]
+Outputs:
+  HostId: {Value: !Ref Host}
+  VolumeId: {Value: !Ref DatabaseVolume}
+  SigningKeyArn: {Value: !GetAtt SigningKey.Arn}
+  ReleaseObject: {Value: !Sub 'releases/${ReleaseHash}.zip'}
