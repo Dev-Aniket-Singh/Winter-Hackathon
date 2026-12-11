@@ -47,6 +47,23 @@ class CoreJourney(unittest.TestCase):
         self.assertEqual(self.client.post("/api/notices/northbridge/WIN-26/2/approve").status_code, 403)
         self.assertEqual(self.client.get("/api/history/"+result.json()["id"]).status_code, 404)
 
+    def test_tamper_and_qr(self):
+        import io
+        import qrcode
+        from backend import store
+        qr = io.BytesIO()
+        qrcode.make("upi://pay?pa=winter%40northbrldge.demo&am=2400&cu=INR").save(qr, format="PNG")
+        self.role("student")
+        result = self.client.post("/api/verify", data={"institution":"northbridge","mode":"qr"},
+                                  files={"file":("request.png",qr.getvalue(),"image/png")})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()["outcome"], "Payment recipient mismatch")
+        with store.database(True) as con:
+            con.execute("UPDATE notices SET amount='9999.00' WHERE institution='northbridge' AND id='WIN-26' AND version=2")
+        result = self.client.post("/api/verify", data={"institution":"northbridge","text":"Reference: WIN-26\nAmount: INR 2400\nRecipient: winter@northbridge.demo\nDue: 2026-12-31"})
+        self.assertEqual(result.json()["outcome"], "Manual verification required")
+        self.assertFalse(result.json()["notice"]["signature_valid"])
+
 
 if __name__ == "__main__":
     unittest.main()
