@@ -44,7 +44,7 @@ class ExtractionTests(unittest.TestCase):
         self.assertFalse(result["fields"])
         self.assertTrue(any("External link" in warning for warning in result["warnings"]))
 
-    def test_png_ocr_returns_evidence_or_review_warning(self):
+    def test_png_ocr_returns_fields_for_manual_review(self):
         image = Image.new("RGB", (1100, 330), "white")
         draw = ImageDraw.Draw(image)
         font = ImageFont.truetype(r"C:\Windows\Fonts\arial.ttf", 32)
@@ -54,7 +54,10 @@ class ExtractionTests(unittest.TestCase):
         image.save(payload, format="PNG")
         result = extract_file(payload.getvalue())
         self.assertEqual(result["source"], "image")
-        self.assertTrue(result["fields"] or result["warnings"])
+        self.assertEqual(result["fields"]["reference"]["value"], "WIN-26")
+        self.assertEqual(result["fields"]["amount"]["value"], "2400")
+        self.assertEqual(result["fields"]["recipient"]["value"], "winter@northbridge.demo")
+        self.assertTrue(result["warnings"])
 
 
 if __name__ == "__main__":
