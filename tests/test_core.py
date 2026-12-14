@@ -74,6 +74,17 @@ class CoreJourney(unittest.TestCase):
         self.assertEqual(result["outcome"], "Manual verification required")
         self.assertIn("Low-confidence", result["warnings"][-1])
 
+    def test_login_attempt_limit(self):
+        from backend import store
+        with store.database(True) as con:
+            con.execute("INSERT INTO users VALUES(?,?,?,?,0)",
+                        ("student1", "student", "northbridge", store.password_hash("correct-password-123")))
+        for _ in range(5):
+            response = self.client.post("/api/login", json={"username":"student1", "password":"wrong-password"})
+            self.assertEqual(response.status_code, 401)
+        response = self.client.post("/api/login", json={"username":"student1", "password":"correct-password-123"})
+        self.assertEqual(response.status_code, 429)
+
 
 if __name__ == "__main__":
     unittest.main()

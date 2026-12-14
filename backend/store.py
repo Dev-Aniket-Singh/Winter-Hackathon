@@ -23,6 +23,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS institutions(id TEXT PRIMARY KEY,name TEXT NOT NULL,website TEXT,contact TEXT);
 CREATE TABLE IF NOT EXISTS users(username TEXT PRIMARY KEY,role TEXT,institution TEXT,password TEXT,demo INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,username TEXT,expires INTEGER);
+CREATE TABLE IF NOT EXISTS login_attempts(key TEXT PRIMARY KEY, failures INTEGER NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS notices(institution TEXT,id TEXT,version INTEGER,amount TEXT,currency TEXT,recipient TEXT,
  issued TEXT,deadline TEXT,category TEXT,digest TEXT,document BLOB,media TEXT,registered TEXT,change TEXT,
  status TEXT,approved_by TEXT,approved_at TEXT,key_id TEXT,signature TEXT,PRIMARY KEY(institution,id,version));

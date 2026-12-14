@@ -11,7 +11,7 @@ from time import time
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import extraction, store, verification
 
@@ -22,8 +22,8 @@ app.mount("/assets", StaticFiles(directory=FRONTEND), name="assets")
 DEMO = os.environ.get("PAYPROOF_DEMO", "1") == "1"
 
 class Login(BaseModel):
-    username: str
-    password: str
+    username: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=128)
 
 class DemoRole(BaseModel):
     role: str
@@ -85,11 +85,23 @@ def current(request: Request):
     return {"user": account, "demo": DEMO}
 
 @app.post("/api/login")
-def login(body: Login, response: Response):
-    with store.database() as con:
+def login(body: Login, response: Response, request: Request):
+    attempt_key = hashlib.sha256((request.client.host + "|" + body.username).encode()).hexdigest()
+    with store.database(True) as con:
+        attempt = con.execute("SELECT failures,expires FROM login_attempts WHERE key=?", (attempt_key,)).fetchone()
+        if attempt and attempt["failures"] >= 5 and attempt["expires"] > int(time()):
+            raise HTTPException(429, "Too many sign-in attempts. Try again in 15 minutes.")
         row = con.execute("SELECT * FROM users WHERE username=?", (body.username,)).fetchone()
         stored = row["password"] if row else store.setting(con,"dummy_password").decode()
-    if not store.authenticate(body.password,stored) or not row:
+        if not store.authenticate(body.password,stored) or not row:
+            failures = attempt["failures"] + 1 if attempt and attempt["expires"] > int(time()) else 1
+            con.execute("INSERT INTO login_attempts VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET failures=excluded.failures,expires=excluded.expires",
+                        (attempt_key, failures, int(time()) + 15*60))
+            error = True
+        else:
+            con.execute("DELETE FROM login_attempts WHERE key=?", (attempt_key,))
+            error = False
+    if error:
         raise HTTPException(401,"Invalid username or password.")
     session(response,row["username"])
     return {"ok": True}
