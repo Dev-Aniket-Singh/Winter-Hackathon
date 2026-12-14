@@ -183,7 +183,7 @@ def _png(image):
 def _windows_lines(image):
     script = Path(__file__).with_name("windows_ocr.ps1")
     # Pass image bytes over stdin; preserve the machine's PowerShell execution policy.
-    proc = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-File", str(script)],
+    proc = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(script)],
                           input=base64.b64encode(_png(image)), capture_output=True, timeout=18)
     if proc.returncode:
         raise RuntimeError("Windows OCR unavailable")
