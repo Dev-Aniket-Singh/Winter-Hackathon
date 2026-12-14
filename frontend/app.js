@@ -250,11 +250,11 @@ root.addEventListener("submit", event => {
   const form = event.target;
   const data = new FormData(form);
   act(event.submitter || form.querySelector("button"), async () => {
-    if (form.id === "loginform") {
+    if (form.getAttribute("id") === "loginform") {
       await api("login",{method:"POST",body:Object.fromEntries(data)});
       history.replaceState(null,"","#verify"); await start(); return;
     }
-    if (form.id === "verifyform") {
+    if (form.getAttribute("id") === "verifyform") {
       data.set("institution",state.institution);
       data.set("mode",state.mode === "qr" ? "qr" : "document");
       if (state.mode !== "text") {
@@ -265,11 +265,11 @@ root.addEventListener("submit", event => {
       const result = await api("verify",{method:"POST",body:data});
       state.latest = result.id; routeTo("result/"+encodeURIComponent(result.id)); return;
     }
-    if (form.id === "noticeform") {
+    if (form.getAttribute("id") === "noticeform") {
       data.set("institution",state.institution);
       await api("notices",{method:"POST",body:data}); await render(); note("Draft registered for verifier approval."); return;
     }
-    if (form.id === "contactform") {
+    if (form.getAttribute("id") === "contactform") {
       await api("institutions/"+encodeURIComponent(state.institution),{method:"PUT",body:Object.fromEntries(data)});
       state.institutions = await api("institutions"); await render(); note("Institution contact updated."); return;
     }
